@@ -1,24 +1,18 @@
-# SABR volatility calibration
+# SABR Volatility Calibration
 
-Pipeline accademica in Python per scaricare option chain europee da Yahoo
-Finance, ricavare forward e volatilità implicite, calibrare una smile SABR HKLW
-per ogni scadenza e costruire visualizzazioni 2D e 3D.
+Academic Python pipeline to download European option chains from Yahoo Finance, estimate forwards and implied volatilities, calibrate an HKLW SABR smile for each expiry, and generate 2D and 3D visualizations.
 
-Il ticker predefinito è `^SPX`. Il progetto usa prezzi Black-76 e seleziona una
-sola serie (`SPX` oppure `SPXW`) per scadenza, evitando di mescolare contratti
-con convenzioni di settlement differenti.
+The default ticker is `^SPX`. The project uses Black-76 prices and selects a single option series (`SPX` or `SPXW`) per expiry to avoid mixing contracts with different settlement conventions.
 
-La formulazione matematica, le convenzioni e i limiti sono descritti in
-[`METHODOLOGY.md`](METHODOLOGY.md).
+The mathematical formulation, conventions and limitations are described in [`METHODOLOGY.md`](METHODOLOGY.md).
 
-## Requisiti
+## Requirements
 
-- Python 3.11;
-- connessione Internet per Yahoo Finance;
-- dipendenze fissate in [`requirements.txt`](requirements.txt) per rendere
-  riproducibile l'ambiente verificato.
+- Python 3.11
+- Internet connection for Yahoo Finance data
+- Dependencies pinned in [`requirements.txt`](requirements.txt) to reproduce the verified environment
 
-Installazione in PowerShell:
+Installation in PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -27,106 +21,94 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-## Utilizzo
+## Usage
 
-Singola scadenza, scelta il più vicino possibile a 60 giorni nel range 30–90:
+Single expiry, selected as close as possible to 60 days within the 30-90 day range:
 
 ```powershell
 python main.py --symbol ^SPX
 ```
 
-Tutte le scadenze tra 30 e 180 giorni e superfici 3D:
+All expiries between 30 and 180 days, including 3D surfaces:
 
 ```powershell
 python main.py --symbol ^SPX --all-expirations
 ```
 
-È possibile fissare esplicitamente `beta` e un tasso continuo flat:
+You can also set `beta` and a flat continuously compounded rate explicitly:
 
 ```powershell
 python main.py --symbol ^SPX --all-expirations --beta 0.5 --rate 0.04
 ```
 
-Opzioni disponibili:
+Available options:
 
 ```text
---symbol             ticker Yahoo Finance
---output-dir         directory degli output, default data
---beta               beta SABR fissato, default illustrativo 0.5
---rate               tasso annuo continuo flat; se omesso usa ^IRX
---all-expirations    calibra tutte le scadenze nel range 30–180 giorni
+--symbol             Yahoo Finance ticker
+--output-dir         output directory, default: data
+--beta               fixed SABR beta, illustrative default: 0.5
+--rate               flat annual continuous rate; if omitted, ^IRX is used
+--all-expirations    calibrate all expiries in the 30-180 day range
 ```
 
 ## Pipeline
 
-1. Scarica bid, ask, volume e open interest.
-2. Filtra quote non valide, illiquide o con spread relativo superiore al 20%.
-3. Separa serie con radice diversa e conserva quella più liquida.
-4. Converte `^IRX` in tasso continuo oppure usa il tasso fornito dall'utente.
-5. Stima il forward mediante put-call parity e filtro robusto MAD.
-6. Inverte Black-76 con una bisezione vettoriale.
-7. Calibra `alpha`, `rho` e `nu` direttamente sui prezzi OTM; `beta` resta
-   fissato per evitare il problema di identificabilità con `alpha`.
-8. Verifica bounds, condizionamento e arbitraggio statico nel dominio 80–120%
-   del forward.
-9. Genera smile, slice SABR e superficie continua interpolata sulla varianza
-   totale.
+1. Download bid, ask, volume and open interest.
+2. Filter invalid, illiquid quotes and quotes with a relative spread above 20%.
+3. Separate option roots and keep the most liquid series.
+4. Convert `^IRX` into a continuous rate or use the user-provided rate.
+5. Estimate the forward with put-call parity and a robust MAD filter.
+6. Invert Black-76 implied volatility through vectorized bisection.
+7. Calibrate `alpha`, `rho` and `nu` directly on OTM prices; `beta` is fixed to avoid the identification issue with `alpha`.
+8. Check parameter bounds, conditioning and static arbitrage over the 80-120% forward domain.
+9. Generate smiles, SABR slices and a continuous surface interpolated on total variance.
 
-## Output
+## Outputs
 
-Gli artefatti vengono scritti in `data/` e non sono versionati:
+Artifacts are written to `data/` and are not versioned:
 
-| File | Contenuto |
+| File | Description |
 |---|---|
-| `options_clean*.parquet` | chain filtrate, forward e metadati |
-| `options_iv*.parquet` | chain con volatilità implicita Black-76 |
-| `options_calibrated*.parquet` | prezzi, IV SABR, errori e diagnostiche |
-| `sabr_parameters*.parquet` | una riga di parametri per scadenza |
-| `sabr_smile.png` | smile statica di una scadenza |
-| `sabr_surface.png` | slice SABR con marker di mercato |
-| `sabr_surface.html` | versione 3D ruotabile con marker |
-| `sabr_surface_smooth.png` | superficie continua senza marker |
-| `sabr_surface_smooth.html` | superficie continua ruotabile |
+| `options_clean*.parquet` | Filtered chains, forwards and metadata |
+| `options_iv*.parquet` | Chains with Black-76 implied volatility |
+| `options_calibrated*.parquet` | Prices, SABR IVs, errors and diagnostics |
+| `sabr_parameters*.parquet` | One parameter row per expiry |
+| `sabr_smile.png` | Static smile for a single expiry |
+| `sabr_surface.png` | SABR slice with market markers |
+| `sabr_surface.html` | Interactive 3D surface with markers |
+| `sabr_surface_smooth.png` | Continuous surface without markers |
+| `sabr_surface_smooth.html` | Interactive continuous surface |
 
-## Verifica
+## Verification
 
-I test non sono necessari per eseguire la pipeline, ma sono mantenuti perché
-verificano le proprietà matematiche dichiarate e proteggono da regressioni:
+The tests are not required to run the pipeline, but they are maintained to verify the stated mathematical properties and protect against regressions:
 
 ```powershell
 python -m unittest discover -v
 ```
 
-Coprono Black-76, put-call parity, inversione IV scalare e vettoriale, valore di
-riferimento HKLW, limite a vol-of-vol nulla, recupero di parametri sintetici,
-stima robusta del forward, separazione delle serie, arbitraggio statico e
-regressione isotona.
+They cover Black-76 pricing, put-call parity, scalar and vectorized IV inversion, the HKLW reference value, the zero vol-of-vol limit, recovery of synthetic parameters, robust forward estimation, option-series separation, static arbitrage checks and isotonic regression.
 
-## Struttura
+## Structure
 
 ```text
-main.py                  orchestratore CLI
-src/download_data.py     download, filtri, tasso e forward
-src/black_scholes.py     prezzi Black-76 e implied volatility
-src/sabr.py              formula lognormal SABR HKLW
-src/calibrate.py         calibrazione e controlli per scadenza
-src/multi_expiry.py      acquisizione multi-scadenza
-src/plot.py              volatility smile 2D
-src/surface.py           superfici 3D statiche e interattive
-METHODOLOGY.md           equazioni, assunzioni e limiti teorici
-tests/                   test matematici e di regressione
-data/                    output generati, esclusi da Git
+main.py                  CLI orchestrator
+src/download_data.py     download, filters, rate and forward estimation
+src/black_scholes.py     Black-76 prices and implied volatility
+src/sabr.py              lognormal SABR HKLW formula
+src/calibrate.py         calibration and checks by expiry
+src/multi_expiry.py      multi-expiry acquisition
+src/plot.py              2D volatility smile
+src/surface.py           static and interactive 3D surfaces
+METHODOLOGY.md           equations, assumptions and theoretical limits
+tests/                   mathematical and regression tests
+data/                    generated outputs, excluded from Git
 ```
 
-## Limiti
+## Limitations
 
-Yahoo Finance non è un feed professionale sincronizzato. `^IRX` è un proxy
-flat, non una curva OIS, e il day count usa date ACT/365 senza distinguere
-l'orario esatto di settlement. HKLW è una formula asintotica e non garantisce
-assenza globale di arbitraggio nelle ali.
+Yahoo Finance is not a professional synchronized market data feed. `^IRX` is a flat-rate proxy, not an OIS curve, and day count uses ACT/365 without modelling the exact settlement time.
 
-La superficie continua è una visualizzazione delle slice calibrate: la
-proiezione isotona e PCHIP controllano la varianza totale sulla griglia a `K/F`
-costante, ma non costituiscono una dinamica SABR multi-scadenza né un solver PDE
-arbitrage-free. Il progetto è quindi adatto a studio e ricerca riproducibile,
-non a pricing ufficiale o trading live.
+HKLW is an asymptotic formula and does not guarantee global arbitrage freedom in the wings. The continuous surface is a visualization of calibrated slices: isotonic projection and PCHIP control total variance on the constant `K/F` grid, but they do not define a multi-expiry SABR dynamic or an arbitrage-free PDE solver.
+
+This project is intended for study and reproducible research, not official pricing or live trading.
